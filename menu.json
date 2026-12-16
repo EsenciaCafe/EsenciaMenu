@@ -81,7 +81,6 @@
       {
         "id": "especiales",
         "title": "Especiales",
-        "subtitle": "Elige entre Frío o Caliente",
         "type": "simple",
         "group": "Café",
         "items": [

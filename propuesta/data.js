@@ -332,8 +332,6 @@ window.MENU_DATA = {
       "id": "especiales",
       "title": "Especiales",
       "title_en": "Specials",
-      "subtitle": "Elige entre Frío o Caliente",
-      "subtitle_en": "Choose Iced or Hot",
       "note": "",
       "type": "simple",
       "order": 1,
