@@ -1,3 +1,4 @@
+import {withItemPhoto} from './item-photos.js';
 import { db } from '../firebase.js';
 import {collection, doc, getDocFromServer, getDocsFromServer} from 'https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js';
 
@@ -19,7 +20,7 @@ export async function openMenu() {
       getDocsFromServer(collection(db,'sections',d.id,'toppings'))
     ]);
     const row={...d.data(),id:d.id,
-      items:items.docs.map(x=>({...x.data(),id:x.id})),
+      items:items.docs.map(x=>withItemPhoto(id,{...x.data(),id:x.id})),
       toppings:toppings.docs.map(x=>({...x.data(),id:x.id}))};
     cache.set(id,row);return row;
     })().finally(()=>pending.delete(id));pending.set(id,request);return request;

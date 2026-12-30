@@ -200,7 +200,7 @@ $('#promo-open').addEventListener('click',showPromo);
 async function start(){
   const version=++sessionVersion;navigationVersion++;loading=true;loadError=false;menuSource=null;loadedSections=new Map();render();
   try{
-    const {openMenu}=await import('../shared/menu-repository.js?v=progressive1');
+    const {openMenu}=await import('../shared/menu-repository.js?v=carta31');
     const source=await openMenu();if(version!==sessionVersion)return;
     menuSource=source;meta=source.meta;groups=visualCategories(meta,source.sections);
     sections=[];products=[];allEntries=[];

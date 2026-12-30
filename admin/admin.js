@@ -1,3 +1,4 @@
+import {hasItemPhoto, withItemPhoto} from '../shared/item-photos.js';
 import {temperatureIcons} from '../shared/temperature.js';
 import {normaliseFrames} from '../shared/photo-frame.js';
 // admin/admin.js
@@ -120,7 +121,7 @@ async function loadSections(){
       getDocs(collection(db, "sections", id, "items")),
       getDocs(collection(db, "sections", id, "toppings")),
     ]);
-    const items = itemsSnap.docs.map(x=>({ id: x.id, ...x.data() }));
+    const items = itemsSnap.docs.map(x=>withItemPhoto(id, { ...x.data(), id: x.id }));
     const toppings = toppingsSnap.docs.map(x=>({ id: x.id, ...x.data() }));
     return { id, ...data, items, toppings };
   }));
@@ -559,7 +560,7 @@ async function onEditItem(sec, it){
     updatedAt: serverTimestamp(),
   };
   if(sec.id==='especiales')patch.serving_temperatures=[...(data.serve_hot?['hot']:[]),...(data.serve_cold?['cold']:[])];
-  patch.image_url = data.image_url || deleteField();
+  patch.image_url = data.image_url || (hasItemPhoto(sec.id, it.id) ? "" : deleteField());
   patch.image_frame = data.image_url ? data.image_frame : deleteField();
   patch.name_en = data.name_en ? data.name_en : deleteField();
   patch.desc    = data.desc    ? data.desc    : deleteField();

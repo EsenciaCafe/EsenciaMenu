@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normaliseMenu,visualCategories,safeImageURL,MAX_IMAGE_LENGTH} from '../shared/menu-model.js';
+import {hasItemPhoto, withItemPhoto} from '../shared/item-photos.js';
 import {normaliseFrame,frameStyle,draggedFrame} from '../shared/photo-frame.js';
 
 test('pancake toppings reorder alphabetically after adding, renaming, hiding and restoring',()=>{
@@ -58,4 +59,21 @@ test('image validation accepts compact raster photos and rejects active/oversize
   assert.equal(safeImageURL('data:text/html;base64,AAAA'), '');
   assert.ok(safeImageURL('data:image/webp;base64,AAAA'));
   assert.equal(safeImageURL('data:image/webp;base64,'+'A'.repeat(MAX_IMAGE_LENGTH)), '');
+});
+
+test('bundled menu photos respect the section, replacements, and explicit removal',()=>{
+  const item={id:'ITukJRnegi238lvysp1F',name:'Batido de Chocolate',price:4};
+  const shown=withItemPhoto('batidos',item);
+  assert.match(shown.image_url,/batido-de-chocolate\.webp$/);
+  for(const slot of ['product','featured','detail']){
+    assert.ok(shown.image_frame[slot].mobile.zoom);
+    assert.ok(shown.image_frame[slot].desktop.zoom);
+  }
+  assert.equal(item.image_url,undefined);
+  assert.equal(hasItemPhoto('cafe',item.id),false);
+  assert.equal(withItemPhoto('cafe',item),item);
+  for(const image_url of ['','https://example.com/nueva.webp']){
+    const edited={...item,image_url};
+    assert.equal(withItemPhoto('batidos',edited),edited);
+  }
 });
