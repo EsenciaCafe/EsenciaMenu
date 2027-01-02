@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import {normaliseMenu,visualCategories,safeImageURL,MAX_IMAGE_LENGTH} from '../shared/menu-model.js';
 import {hasItemPhoto, withItemPhoto} from '../shared/item-photos.js';
 import {normaliseFrame,frameStyle,draggedFrame} from '../shared/photo-frame.js';
+import {withToastExtra, chicken} from '../shared/toast-extra.js';
+
+test('only toast and croissant extras include chicken and Firestore edits take priority',()=>{
+  const items = [{id:'salmon',name:'Salmón',price:3.5,order:7}];
+  const merged = list => withToastExtra('extras-tostas', list);
+  assert.equal(withToastExtra('extras-bebidas',items),items);
+  assert.equal(withToastExtra('sandwich',items),items);
+  assert.deepEqual(merged(items),[...items,chicken]);
+  assert.equal(chicken.name_en,'Shredded chicken');
+  assert.equal(chicken.price,3.5);
+  for(const item of [{...chicken,price:4,name:'Otro nombre'}, {...chicken,hidden:true},
+                     {id:'custom',name:'Pollo desmenuzado',price:3,hidden:true}]){
+    const saved=[...items,item];
+    assert.deepEqual(merged(saved),saved);
+  }
+  assert.deepEqual(merged([...items,{id:chicken.id,removed:true,hidden:true}]),items);
+});
 
 test('pancake toppings reorder alphabetically after adding, renaming, hiding and restoring',()=>{
   const section={id:'mini-pancakes',toppings:[{id:'n',name:'Nutella',order:1},{id:'a',name:'Azúcar',order:99}]};

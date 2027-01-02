@@ -1,4 +1,5 @@
 import {hasItemPhoto, withItemPhoto} from '../shared/item-photos.js';
+import {chicken, withToastExtra} from '../shared/toast-extra.js';
 import {temperatureIcons} from '../shared/temperature.js';
 import {normaliseFrames} from '../shared/photo-frame.js';
 // admin/admin.js
@@ -12,7 +13,7 @@ import {alphabeticalToppings, DEFAULT_CATEGORIES, categoryForSection, visualCate
 import {mountImageField} from './image-field.js?v=mobile2';
 import {
   doc, setDoc, updateDoc, deleteDoc, getDoc, deleteField,
-  collection, getDocs, addDoc, serverTimestamp
+  collection, getDocs, addDoc, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
@@ -121,7 +122,7 @@ async function loadSections(){
       getDocs(collection(db, "sections", id, "items")),
       getDocs(collection(db, "sections", id, "toppings")),
     ]);
-    const items = itemsSnap.docs.map(x=>withItemPhoto(id, { ...x.data(), id: x.id }));
+    const items = withToastExtra(id, itemsSnap.docs.map(x=>withItemPhoto(id, { ...x.data(), id: x.id })));
     const toppings = toppingsSnap.docs.map(x=>({ id: x.id, ...x.data() }));
     return { id, ...data, items, toppings };
   }));
@@ -288,9 +289,20 @@ async function onToggleSectionHidden(sec){
     await reload();
   }catch(e){ console.error(e); alert("No se pudo cambiar la visibilidad de la sección."); }
 }
+// Save the bundled item only on an explicit edit. Do not overwrite another
+// editor's first save if both opened the entry before it existed in Firestore.
+async function saveItemPatch(sec, it, patch){
+  const ref = doc(db, 'sections', sec.id, 'items', it.id);
+  if (it !== chicken) return updateDoc(ref, patch);
+  const {id, ...defaults} = chicken;
+  return runTransaction(db, async tx => {
+    if ((await tx.get(ref)).exists()) throw Error('Artículo actualizado. Recarga la carta.');
+    tx.set(ref, {...defaults, createdAt:serverTimestamp(), ...patch}, {merge:true});
+  });
+}
 async function onToggleItemHidden(sec, it){
   try{
-    await updateDoc(doc(db, "sections", sec.id, "items", it.id), { hidden: !it.hidden, updatedAt: serverTimestamp() });
+    await saveItemPatch(sec, it, { hidden: !it.hidden, updatedAt: serverTimestamp() });
     await reload();
   }catch(e){ console.error(e); alert("No se pudo cambiar la visibilidad del item."); }
 }
@@ -567,13 +579,19 @@ async function onEditItem(sec, it){
   patch.desc_en = data.desc_en ? data.desc_en : deleteField();
   patch.price   = data.price   ? data.price   : deleteField();
 
-  try{ await updateDoc(doc(db, "sections", sec.id, "items", it.id), patch); await reload(); }
+  try{ await saveItemPatch(sec, it, patch); await reload(); }
   catch(e){ console.error(e); alert("No se pudo editar el item."); }
 }
 
 async function onDeleteItem(sec, it){
   if (!confirm(`Eliminar item "${it.name}"?`)) return;
-  try{ await deleteDoc(doc(db, "sections", sec.id, "items", it.id)); await reload(); }
+  try{
+    const ref = doc(db, "sections", sec.id, "items", it.id);
+    if (sec.id === 'extras-tostas' && it.id === chicken.id) {
+      await setDoc(ref, {hidden:true, removed:true, updatedAt:serverTimestamp()});
+    } else await deleteDoc(ref);
+    await reload();
+  }
   catch(e){ console.error(e); alert("No se pudo eliminar el item."); }
 }
 
@@ -586,7 +604,7 @@ async function onChangeItemOrder(sec, it){
   });
   if (!data) return;
   const order = Number(data.order);
-  try{ await updateDoc(doc(db, "sections", sec.id, "items", it.id), { order: isNaN(order) ? 9999 : order, updatedAt: serverTimestamp() }); await reload(); }
+  try{ await saveItemPatch(sec, it, { order: isNaN(order) ? 9999 : order, updatedAt: serverTimestamp() }); await reload(); }
   catch(e){ console.error(e); alert("No se pudo actualizar el orden del item."); }
 }
 

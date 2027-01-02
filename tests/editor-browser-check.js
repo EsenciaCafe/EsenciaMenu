@@ -58,6 +58,11 @@ async (page) => {
     export const getDocs=async(ref)=>({docs:(await call('list',ref)).map(x=>({id:x.id,data:()=>x.data}))});
     export const getDocFromServer=getDoc;export const getDocsFromServer=getDocs;
     export const setDoc=(r,d,o)=>call('set',r,d,o?.merge);
+    export const runTransaction=async(db,work)=>{
+      const pending=[];
+      await work({get:getDoc,set:(...args)=>pending.push(args)});
+      for (const args of pending) await setDoc(...args);
+    };
     export const updateDoc=(r,d)=>call('update',r,d);
     export const deleteDoc=(r)=>call('delete',r);
     export const addDoc=async(r,d)=>{const id='test-created';await call('set',{path:r.path+'/'+id},d);return {id};};
@@ -166,7 +171,11 @@ async (page) => {
   await page.getByRole('button',{name:/Aguacate, 6,25/}).click();
   must(await page.locator('#product-dialog .detail-photo').count()===1,'Article photo missing');
   must(await page.locator('#product-dialog input').count()===0,'Selectable extras remain');
-  must(await page.locator('#product-dialog .extra-info').count()===1,'Toast extras missing');
+  must(await page.locator('#product-dialog .extra-info').count()===2,'Toast extras missing');
+  const chickenPath='sections/extras-tostas/items/pollo-desmenuzado';
+  const extra=page.locator('#product-dialog .extra-info').filter({hasText:'Pollo desmenuzado'});
+  must(await extra.count()===1 && (await extra.innerText()).includes('3,50'),'Wrong chicken price or duplicate');
+  must(!fixture.has(chickenPath),'Loading the public menu or editor performed a write');
   must(await page.locator('#combination-total').count()===0,'Aggregate price remains');
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Mini pancakes',exact:true}).click();
@@ -183,6 +192,24 @@ async (page) => {
 
   // Removal and new-section assignment must propagate to the public menu.
   await page.goto(origin+'/admin/');
+  await page.getByRole('link',{name:'Extras',exact:true}).click();
+  const toggleChicken=page.locator('#toggle-item-extras-tostas-pollo-desmenuzado');
+  await toggleChicken.click();
+  await page.getByRole('button',{name:'Activar Pollo desmenuzado',exact:true}).waitFor();
+  must(fixture.get(chickenPath)?.hidden && fixture.get(chickenPath).price===3.5,'Unavailable chicken not saved');
+  await toggleChicken.click();
+  await page.getByRole('button',{name:'Marcar no disponible Pollo desmenuzado',exact:true}).waitFor();
+  await page.locator('#edit-item-extras-tostas-pollo-desmenuzado').click();
+  await page.getByLabel('Precio',{exact:true}).fill('4.25');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();await saved();
+  must(fixture.get(chickenPath).price==='4.25' && !fixture.get(chickenPath).hidden,'Chicken price not editable');
+  await page.locator('summary[aria-label="Más opciones de Pollo desmenuzado"]').click();
+  await page.evaluate(()=>{window.confirm = message => message==='Eliminar item "Pollo desmenuzado"?';});
+  await page.locator('#del-item-extras-tostas-pollo-desmenuzado').click();
+  await toggleChicken.waitFor({state:'detached'});
+  await page.locator('#edit-item-extras-tostas-cheese').waitFor();
+  must(await toggleChicken.count()===0 && fixture.get(chickenPath).removed,'Removed chicken reappeared');
+  await page.locator('[data-tab="desayunos"]').click();
   await page.locator('#edit-item-tostas-avocado').click();
   await page.getByRole('button',{name:'Quitar foto',exact:true}).click();
   await page.getByRole('button',{name:'Guardar',exact:true}).click();await saved();
@@ -191,12 +218,13 @@ async (page) => {
   await page.getByLabel('Título (ES)',{exact:true}).fill('Matcha de temporada');
   await page.getByLabel('Categoría en la nueva carta').selectOption('matcha');
   await page.getByRole('button',{name:'Crear',exact:true}).click();await saved();
-  must(fixture.get('sections/matcha-de-temporada').visual_category==='matcha','New section category not saved');
   await page.getByRole('link',{name:'Matcha',exact:true}).click();
   await page.locator('#add-item-matcha-de-temporada').click();
+  must(fixture.get('sections/matcha-de-temporada').visual_category==='matcha','New section category not saved');
   await page.getByLabel('Nombre (ES)',{exact:true}).fill('Matcha nuevo');
   await page.getByLabel('Precio',{exact:true}).fill('4.75');
   await page.getByRole('button',{name:'Crear',exact:true}).click();await saved();
+  await page.locator('#edit-item-matcha-de-temporada-test-created').waitFor();
   fixture.get('settings/menu').promo_enabled=false;
   await page.goto(origin+'/#matcha');
   await page.getByRole('button',{name:/Matcha nuevo, 4,75/}).waitFor();
